@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>ws.kazu.multieq</string>
+    <key>CFBundleName</key>
+    <string>multieq</string>
+    <key>CFBundleVersion</key>
+    <string>0.1.0</string>
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>システムの再生音を取り込み、複数の出力デバイスへ EQ を掛けて配信するために使用します。</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>仮想オーディオデバイス（BlackHole など）から再生音を取り込むために使用します。</string>
+</dict>
+</plist>

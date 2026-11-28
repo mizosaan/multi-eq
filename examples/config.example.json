@@ -1,0 +1,39 @@
+{
+  "source": { "type": "systemTap", "muteOriginal": true },
+  "channels": 2,
+  "latencyMs": 40,
+  "outputs": [
+    {
+      "name": "内蔵スピーカー",
+      "device": "BuiltInSpeakerDevice",
+      "gainDB": -2,
+      "eq": [
+        { "type": "highPass", "frequency": 120 },
+        { "type": "parametric", "frequency": 2500, "gainDB": -2.5, "q": 1.4 },
+        { "type": "highShelf", "frequency": 9000, "gainDB": 1.5, "q": 0.7 }
+      ]
+    },
+    {
+      "name": "リビングの USB スピーカー",
+      "device": "USB Audio",
+      "delayMs": 15,
+      "eq": [
+        { "type": "lowShelf", "frequency": 90, "gainDB": 4, "q": 0.7 }
+      ],
+      "effects": [
+        { "type": "reverb", "preset": "mediumRoom", "wetDryMix": 12 }
+      ]
+    },
+    {
+      "name": "キッチンの Bluetooth スピーカー",
+      "device": "JBL",
+      "enabled": false,
+      "channelMode": "mono",
+      "delayMs": 0,
+      "effects": [
+        { "type": "audioUnit", "componentType": "aufx", "componentSubType": "dcmp",
+          "componentManufacturer": "appl", "parameters": { "0": -24, "1": 4 } }
+      ]
+    }
+  ]
+}
