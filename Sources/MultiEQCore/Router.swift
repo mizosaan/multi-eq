@@ -99,7 +99,8 @@ public final class Router: @unchecked Sendable {
         var old = pipelines
         for (index, outputConfig) in newConfig.outputs.enumerated() {
             // 同じ位置に同じ構造のパイプラインがあれば、パラメータ更新だけで済ませる（音が途切れない）
-            if index < old.count, let existing = old[index], outputConfig.enabled,
+            // 止まっている（デバイスが抜かれた等の）パイプラインは再利用せず、作り直して再接続を試みる
+            if index < old.count, let existing = old[index], outputConfig.enabled, existing.isRunning,
                existing.update(to: outputConfig) {
                 next.append(existing)
                 old[index] = nil

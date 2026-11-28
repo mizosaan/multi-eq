@@ -8,25 +8,49 @@ Spotify など ─▶ 取り込み ─┼─▶ [EQ] ─▶ [リバーブ]   ─
 （システム音）            └─▶ [EQ] ─▶ [モノラル化] ─▶ Bluetooth スピーカー
 ```
 
-## 動作要件
+## インストール
 
-- macOS 15 以降（Apple Silicon / Intel）
-- Swift 6 のツールチェーン（Xcode 16 以降）
+`dist/MultiEQ-<version>.pkg` を開き、画面の指示に従います。
 
-## ビルド
+- **MultiEQ.app** が `/Applications` に入り、メニューバーに常駐します。
+- **仮想オーディオデバイス**（任意）も入れられます。「インストールの種類」の画面で「カスタマイズ」を押すと、個数を 1／2／4／8／16 から選べます（既定は 2 個、すべて外すと入れません）。別の個数にするときは、先に今のチェックを外してください。その他の個数（1〜16）は、インストール後にアプリの「詳細設定 → 仮想デバイス」で変更できます。
+
+メニューバーのアイコンが見えない場合（ノッチや他のアイコンに隠れている場合）は、アプリケーションフォルダから MultiEQ をもう一度開くと、詳細設定ウィンドウが表示されます。
+
+### インストーラーのビルド
+
+動作要件は macOS 15 以降、Swift 6（Xcode 16 以降）です。
 
 ```sh
-swift build -c release
-cp .build/release/multieq /usr/local/bin/   # 任意
+scripts/build-pkg.sh               # dist/MultiEQ-<version>.pkg（アプリと仮想デバイスのドライバを含む）
+scripts/build-app.sh --install     # インストーラーを使わず、アプリだけを /Applications に入れて起動
+scripts/build-app.sh --dmg         # ドラッグ＆ドロップ用の DMG
 ```
 
-## 使い方
+署名は、キーチェーンにある Developer ID Application 証明書を自動で使います（環境変数 `SIGN_IDENTITY` で指定することもできます）。インストーラー自体に署名するには Developer ID Installer 証明書が必要で、ない場合は未署名になります。未署名のインストーラーを他の Mac で開くには、右クリックして「開く」を選ぶ必要があります。
+
+### アンインストール
+
+1. アプリの「詳細設定 → 仮想デバイス → アンインストール」で、仮想デバイスを削除します。
+2. `/Applications/MultiEQ.app` をゴミ箱に入れます。
+3. 設定を残さない場合は、`~/.config/multieq` も削除します。
+
+## GUI
+
+- **メニューバー**：再生のオン／オフ、入力源、入力メーター、出力ごとのオン／オフ・音量・ミュート。
+- **詳細設定ウィンドウ**：出力の追加と削除、出力デバイス・遅延・チャンネル処理、EQ（周波数特性カーブの表示、バンドの追加・削除、種類・周波数・ゲイン・Q）、エフェクト、ログイン時の自動起動、仮想デバイスの個数の変更。
+
+設定は `~/.config/multieq/config.json` に保存され、CLI と共用します。USB や Bluetooth の機器を抜き差ししたときは自動で検出し、外れた出力を再接続します。
+
+## CLI
+
+アプリには CLI も同梱しています（`/Applications/MultiEQ.app/Contents/MacOS/multieq-cli`）。
 
 ```sh
-multieq devices          # デバイス一覧（名前と UID）
-multieq init             # ~/.config/multieq/config.json に雛形を作成
-multieq check            # 設定の検査（デバイス名の解決を含む）
-multieq run              # 起動。Ctrl-C で終了
+multieq-cli devices          # デバイス一覧（名前と UID）
+multieq-cli init             # ~/.config/multieq/config.json に雛形を作成
+multieq-cli check            # 設定の検査（デバイス名の解決を含む）
+multieq-cli run              # 起動。Ctrl-C で終了
 ```
 
 `run` の実行中に設定ファイルを保存すると、すぐに反映されます。
@@ -53,19 +77,21 @@ macOS 14.2 で追加された Core Audio Process Tap を使い、システムの
 
 ### `device`（仮想オーディオデバイス）
 
-[BlackHole](https://github.com/ExistentialAudio/BlackHole) などの仮想オーディオデバイスを入力として使います。
-
-```sh
-brew install blackhole-2ch        # インストールには管理者パスワードが必要
-```
-
-システムの出力先（またはアプリの出力先）を BlackHole 2ch にしたうえで、次のように設定します。
+同梱の仮想デバイス「MultiEQ Virtual 1…N」（または BlackHole など）を入力として使います。Spotify などの出力先を MultiEQ Virtual 1 にしたうえで、次のように設定します。
 
 ```json
-"source": { "type": "device", "device": "BlackHole 2ch" }
+"source": { "type": "device", "device": "MultiEQ Virtual 1" }
 ```
 
-出力先に BlackHole を指定しないでください。出力した音が入力に戻り、ループします。
+仮想デバイスは、出力した音がそのまま同じデバイスの入力に返る「ループバック」デバイスです。出力先に仮想デバイスを指定しないでください。音が入力に戻り、ループします（GUI では出力先の候補から除外しています）。
+
+仮想デバイスのドライバ（`Driver/`、AudioServerPlugIn）は、インストーラーまたはアプリから導入します。コマンドで導入する場合は次のとおりです。
+
+```sh
+scripts/build-driver.sh
+sudo scripts/install-driver.sh --count 4     # 個数は 1〜16
+sudo scripts/install-driver.sh --uninstall
+```
 
 ## 設定リファレンス
 
@@ -110,6 +136,7 @@ swift test
 
 ## 今後の予定
 
-- メニューバーに常駐する GUI（EQ カーブの編集、メーター表示）
-- 出力デバイスの再接続の自動検出
+- EQ カーブ上で点をドラッグして編集する
+- 複数の仮想デバイスを同時に入力にし、出力ごとに入力を選ぶ（ルーティング行列）
 - 3 チャンネル以上への対応
+- インストーラーの署名と公証（Developer ID Installer 証明書が必要）

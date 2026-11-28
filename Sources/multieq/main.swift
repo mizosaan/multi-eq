@@ -10,8 +10,7 @@ import MultiEQCore
 ///
 /// path の既定値は ~/.config/multieq/config.json。
 
-let defaultConfigURL = FileManager.default.homeDirectoryForCurrentUser
-    .appending(path: ".config/multieq/config.json")
+let defaultConfigURL = AppConfig.defaultURL
 
 /// 標準エラーへ出す（標準出力は status 表示に使うため分ける）
 func logError(_ message: String) {
@@ -55,28 +54,10 @@ func writeTemplate(to url: URL) throws {
         logError("既に存在します: \(url.path)（上書きしません）")
         exit(1)
     }
-    let devices = try AudioDevices.all()
-    let defaultOutput = try? AudioDevices.defaultOutputDevice()
-    // 集約デバイスや仮想デバイスは出力先の候補から外す（BlackHole へ出力すると入力に戻ってループするため）
-    let outputs = devices
-        .filter { $0.outputChannels > 0 && !$0.isAggregate && !$0.isVirtual }
-        .sorted { ($0.id == defaultOutput ? 0 : 1) < ($1.id == defaultOutput ? 0 : 1) }
-        .enumerated()
-        .map { index, d in
-            OutputConfig(
-                name: d.name, device: d.uid,
-                // 既定の出力だけ有効にしておき、他は enabled を true にして使う
-                enabled: index == 0,
-                eq: [
-                    EQBandConfig(type: .lowShelf, frequency: 105, gainDB: 0, q: 0.7),
-                    EQBandConfig(type: .parametric, frequency: 1000, gainDB: 0, q: 1.0),
-                    EQBandConfig(type: .highShelf, frequency: 8000, gainDB: 0, q: 0.7),
-                ]
-            )
-        }
-    let config = AppConfig(source: .systemTap(SystemTapConfig()), outputs: outputs)
-    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try config.encodedJSON().write(to: url)
+    let config = AppConfig.template(devices: try AudioDevices.all(),
+                                    defaultOutputID: try? AudioDevices.defaultOutputDevice())
+    try config.save(to: url)
+    let outputs = config.outputs
     print("作成しました: \(url.path)")
     print("出力先 \(outputs.count) 件のうち、既定の出力だけを有効にしています。使う出力の enabled を true にしてください。")
 }

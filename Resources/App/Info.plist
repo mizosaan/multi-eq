@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>ja</string>
+    <key>CFBundleDisplayName</key>
+    <string>MultiEQ</string>
+    <key>CFBundleExecutable</key>
+    <string>MultiEQ</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>CFBundleIdentifier</key>
+    <string>ws.kazu.multieq</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>MultiEQ</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.2.0</string>
+    <key>CFBundleVersion</key>
+    <string>2</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.music</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>15.0</string>
+    <!-- メニューバー常駐アプリなので Dock とアプリ切り替えには出さない -->
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>システムの再生音を取り込み、複数の出力デバイスへ EQ を掛けて配信するために使用します。</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>仮想オーディオデバイスから再生音を取り込むために使用します（マイクの音は使用しません）。</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>© 2026 mizosaan</string>
+</dict>
+</plist>

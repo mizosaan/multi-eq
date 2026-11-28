@@ -1,0 +1,115 @@
+import Foundation
+import MultiEQCore
+import Observation
+
+/// 自前の仮想オーディオドライバ（MultiEQDriver.driver）のインストール状態の確認と、導入・削除。
+///
+/// ドライバは /Library/Audio/Plug-Ins/HAL に置く必要があり、置いたあとに coreaudiod を再起動して
+/// 読み込ませる。どちらも管理者権限が要るため、アプリに同梱した install-driver.sh を
+/// AppleScript の `do shell script … with administrator privileges` で実行する
+/// （パスワードの入力ダイアログは OS が出す。アプリがパスワードを扱うことはない）。
+///
+/// 作られる仮想デバイスの数は、ドライバの Info.plist の `MultiEQDeviceCount` で決まる。
+/// 数を変えるにはインストールし直す（スクリプトが plist を書き換えて再署名し、coreaudiod を再起動する）。
+@MainActor
+@Observable
+final class DriverManager {
+    static let installedURL = URL(fileURLWithPath: "/Library/Audio/Plug-Ins/HAL/MultiEQDriver.driver")
+    static let virtualUIDPrefix = "ws.kazu.multieq.virtual."
+    static let countRange = 1...16
+
+    /// インストールされているドライバの設定上のデバイス数（未インストールなら nil）
+    private(set) var installedCount: Int?
+    /// 実際に Core Audio に現れている仮想デバイス（coreaudiod が読み込めていれば installedCount と一致する）
+    private(set) var activeDevices: [AudioDeviceInfo] = []
+    /// インストール・削除の実行中か
+    private(set) var isBusy = false
+    private(set) var lastResult: String?
+    /// インストールするときのデバイス数（UI で選ぶ）
+    var requestedCount = 2
+
+    static func isOwnVirtualDevice(_ d: AudioDeviceInfo) -> Bool {
+        d.uid.hasPrefix(virtualUIDPrefix)
+    }
+
+    var isInstalled: Bool { installedCount != nil }
+
+    /// アプリに同梱したドライバとスクリプト。`swift run` で起動した場合は存在しない
+    private var bundledDriverURL: URL? {
+        Bundle.main.url(forResource: "MultiEQDriver", withExtension: "driver")
+    }
+    private var bundledScriptURL: URL? {
+        Bundle.main.url(forResource: "install-driver", withExtension: "sh")
+    }
+    var canInstall: Bool { bundledDriverURL != nil && bundledScriptURL != nil }
+
+    func refresh(devices: [AudioDeviceInfo]) {
+        let plist = Self.installedURL.appending(path: "Contents/Info.plist")
+        if let dict = NSDictionary(contentsOf: plist) {
+            installedCount = (dict["MultiEQDeviceCount"] as? NSNumber)?.intValue ?? 2
+        } else {
+            installedCount = nil
+        }
+        activeDevices = devices.filter(Self.isOwnVirtualDevice).sorted { $0.name < $1.name }
+        if let installedCount, !isBusy { requestedCount = installedCount }
+    }
+
+    func install() async {
+        guard let driver = bundledDriverURL, let script = bundledScriptURL else {
+            lastResult = "アプリにドライバが同梱されていません（scripts/build-app.sh でビルドした .app から実行してください）"
+            return
+        }
+        let count = min(max(requestedCount, Self.countRange.lowerBound), Self.countRange.upperBound)
+        await runPrivileged(
+            command: "\(shellQuote(script.path)) --count \(count) --driver \(shellQuote(driver.path))",
+            success: "仮想デバイスを \(count) 個インストールしました"
+        )
+    }
+
+    func uninstall() async {
+        guard let script = bundledScriptURL else {
+            lastResult = "アプリにアンインストール用スクリプトが同梱されていません"
+            return
+        }
+        await runPrivileged(command: "\(shellQuote(script.path)) --uninstall", success: "仮想デバイスを削除しました")
+    }
+
+    /// 管理者権限でコマンドを実行する。ユーザーがパスワード入力を取り消した場合もエラーとして表示する。
+    private func runPrivileged(command: String, success: String) async {
+        isBusy = true
+        defer { isBusy = false }
+        // AppleScript の文字列リテラルの中に入れるので、\ と " をエスケープする
+        let escaped = command.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        let source = "do shell script \"\(escaped)\" with administrator privileges"
+
+        let result = await Task.detached { () -> (Int32, String) in
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+            process.arguments = ["-e", source]
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            process.standardError = pipe
+            do {
+                try process.run()
+                process.waitUntilExit()
+            } catch {
+                return (-1, error.localizedDescription)
+            }
+            let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            return (process.terminationStatus, output)
+        }.value
+
+        if result.0 == 0 {
+            lastResult = success
+        } else if result.1.contains("-128") {
+            lastResult = "キャンセルしました"
+        } else {
+            lastResult = "失敗しました: \(result.1.trimmingCharacters(in: .whitespacesAndNewlines))"
+        }
+        // coreaudiod の再起動後、デバイスが現れるまで少し時間がかかる。一覧の更新は AudioDeviceWatcher が行う
+    }
+
+    private func shellQuote(_ s: String) -> String {
+        "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+}

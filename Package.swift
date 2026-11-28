@@ -19,6 +19,8 @@ let package = Package(
     platforms: [.macOS(.v15)],
     products: [
         .executable(name: "multieq", targets: ["multieq"]),
+        // メニューバー常駐の GUI アプリ。scripts/build-app.sh で .app バンドルにまとめる
+        .executable(name: "MultiEQApp", targets: ["MultiEQApp"]),
         .library(name: "MultiEQCore", targets: ["MultiEQCore"]),
     ],
     targets: [
@@ -41,6 +43,11 @@ let package = Package(
                     "-Xlinker", infoPlistPath,
                 ])
             ]
+        ),
+        .executableTarget(
+            name: "MultiEQApp",
+            dependencies: ["MultiEQCore"],
+            linkerSettings: [.linkedFramework("ServiceManagement")]
         ),
         .testTarget(
             name: "MultiEQCoreTests",
