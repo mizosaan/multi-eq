@@ -69,18 +69,28 @@ swift scripts/make-icon.swift "$ICON_TMP" > /dev/null
 iconutil -c icns "$ICON_TMP/AppIcon.iconset" -o "$APP/Contents/Resources/AppIcon.icns"
 rm -rf "$ICON_TMP"
 
+# 仮想デバイスのドライバは台数（1〜16）ごとに Info.plist を変えて個別に署名し、すべて同梱する。
+# 台数を変えるたびにインストール時（root）で再署名すると Developer ID の鍵を使えず、
+# アドホック署名になって公証の状態も失われるため。1 つ 150 KB 程度なので 16 個でも 2.4 MB に収まる
 if [[ -d dist/MultiEQDriver.driver && -f scripts/install-driver.sh ]]; then
-    ditto dist/MultiEQDriver.driver "$APP/Contents/Resources/MultiEQDriver.driver"
+    echo "==> 台数別ドライバの同梱"
+    mkdir -p "$APP/Contents/Resources/Drivers"
+    for n in $(seq 1 16); do
+        dest="$APP/Contents/Resources/Drivers/MultiEQDriver-$n.driver"
+        ditto dist/MultiEQDriver.driver "$dest"
+        /usr/libexec/PlistBuddy -c "Set :MultiEQDeviceCount $n" "$dest/Contents/Info.plist"
+    done
     cp scripts/install-driver.sh "$APP/Contents/Resources/install-driver.sh"
     chmod +x "$APP/Contents/Resources/install-driver.sh"
 fi
 
 # --- 署名（内側から順に。--deep は非推奨なので使わない） ---
 echo "==> 署名"
-SIGN_OPTS=(--force --options runtime --timestamp=none --sign "$SIGN_IDENTITY")
-if [[ -d "$APP/Contents/Resources/MultiEQDriver.driver" ]]; then
-    codesign "${SIGN_OPTS[@]}" "$APP/Contents/Resources/MultiEQDriver.driver"
-fi
+# 公証（notarization）にはタイムスタンプ付き署名が必要。scripts/release.sh が SIGN_TIMESTAMP=--timestamp を渡す
+SIGN_OPTS=(--force --options runtime "${SIGN_TIMESTAMP:---timestamp=none}" --sign "$SIGN_IDENTITY")
+for driver in "$APP"/Contents/Resources/Drivers/*.driver; do
+    [[ -d "$driver" ]] && codesign "${SIGN_OPTS[@]}" "$driver"
+done
 codesign "${SIGN_OPTS[@]}" "$APP/Contents/MacOS/multieq-cli"
 codesign "${SIGN_OPTS[@]}" --entitlements Resources/App/MultiEQ.entitlements "$APP"
 codesign --verify --strict --verbose=1 "$APP"

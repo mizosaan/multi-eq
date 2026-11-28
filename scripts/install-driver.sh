@@ -112,22 +112,30 @@ STAGED="$WORK/MultiEQDriver.driver"
 echo "ドライバを準備しています（台数: ${COUNT}）..."
 ditto "$DRIVER" "$STAGED" || die "ドライバを一時ディレクトリへ複製できませんでした。"
 
-# キーが無い古いバンドルにも対応するため、Set が失敗したら Add する。
-if ! "$PLISTBUDDY" -c "Set :MultiEQDeviceCount $COUNT" "$STAGED/Contents/Info.plist" 2>/dev/null; then
-    "$PLISTBUDDY" -c "Add :MultiEQDeviceCount integer $COUNT" "$STAGED/Contents/Info.plist" \
-        || die "Info.plist に台数を書き込めませんでした。"
-fi
-plutil -lint -s "$STAGED/Contents/Info.plist" || die "書き換えた Info.plist が不正です。"
+# 渡されたバンドルが既に指定の台数で、署名も有効なら、そのまま使う（再署名しない）。
+# アプリには台数ごとに Developer ID で署名・公証済みのドライバを同梱しているので、
+# この経路を通れば配布時の署名（と公証）を保ったままインストールできる。
+CURRENT_COUNT="$("$PLISTBUDDY" -c 'Print :MultiEQDeviceCount' "$STAGED/Contents/Info.plist" 2>/dev/null || echo "")"
+if [ "$CURRENT_COUNT" = "$COUNT" ] && codesign --verify --strict "$STAGED" 2>/dev/null; then
+    echo "署名済みのドライバをそのまま使います（台数: ${COUNT}）。"
+else
+    # キーが無い古いバンドルにも対応するため、Set が失敗したら Add する。
+    if ! "$PLISTBUDDY" -c "Set :MultiEQDeviceCount $COUNT" "$STAGED/Contents/Info.plist" 2>/dev/null; then
+        "$PLISTBUDDY" -c "Add :MultiEQDeviceCount integer $COUNT" "$STAGED/Contents/Info.plist" \
+            || die "Info.plist に台数を書き込めませんでした。"
+    fi
+    plutil -lint -s "$STAGED/Contents/Info.plist" || die "書き換えた Info.plist が不正です。"
 
-# Info.plist を書き換えたので再署名する（しないと署名検証に失敗する）。
-IDENTITY="${SIGN_IDENTITY:--}"
-SIGN_ARGS=(--force --options runtime --timestamp=none --sign "$IDENTITY")
-if [ -n "${SIGN_KEYCHAIN:-}" ]; then
-    SIGN_ARGS+=(--keychain "$SIGN_KEYCHAIN")
+    # Info.plist を書き換えたので再署名する（しないと署名検証に失敗する）。
+    IDENTITY="${SIGN_IDENTITY:--}"
+    SIGN_ARGS=(--force --options runtime --timestamp=none --sign "$IDENTITY")
+    if [ -n "${SIGN_KEYCHAIN:-}" ]; then
+        SIGN_ARGS+=(--keychain "$SIGN_KEYCHAIN")
+    fi
+    echo "再署名しています（identity: ${IDENTITY}）..."
+    codesign "${SIGN_ARGS[@]}" "$STAGED" || die "再署名に失敗しました。SIGN_IDENTITY / SIGN_KEYCHAIN を確認するか、未指定（アドホック署名）で再実行してください。"
+    codesign --verify --strict "$STAGED" || die "署名の検証に失敗しました。"
 fi
-echo "再署名しています（identity: ${IDENTITY}）..."
-codesign "${SIGN_ARGS[@]}" "$STAGED" || die "再署名に失敗しました。SIGN_IDENTITY / SIGN_KEYCHAIN を確認するか、未指定（アドホック署名）で再実行してください。"
-codesign --verify --strict "$STAGED" || die "署名の検証に失敗しました。"
 
 mkdir -p "$HAL_DIR" || die "$HAL_DIR を作成できませんでした。"
 if [ -e "$DEST" ]; then

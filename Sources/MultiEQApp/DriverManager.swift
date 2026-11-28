@@ -10,7 +10,7 @@ import Observation
 /// （パスワードの入力ダイアログは OS が出す。アプリがパスワードを扱うことはない）。
 ///
 /// 作られる仮想デバイスの数は、ドライバの Info.plist の `MultiEQDeviceCount` で決まる。
-/// 数を変えるにはインストールし直す（スクリプトが plist を書き換えて再署名し、coreaudiod を再起動する）。
+/// 数を変えるには、その台数用に署名済みのドライバでインストールし直す（coreaudiod の再起動を伴う）。
 @MainActor
 @Observable
 final class DriverManager {
@@ -34,14 +34,16 @@ final class DriverManager {
 
     var isInstalled: Bool { installedCount != nil }
 
-    /// アプリに同梱したドライバとスクリプト。`swift run` で起動した場合は存在しない
-    private var bundledDriverURL: URL? {
-        Bundle.main.url(forResource: "MultiEQDriver", withExtension: "driver")
+    /// アプリに同梱した、台数 count 用のドライバ。台数ごとに Developer ID で署名・公証済みのものを
+    /// 同梱しており、インストール時に再署名しない（配布時の署名を保つ）。`swift run` で起動した場合は存在しない
+    private func bundledDriverURL(count: Int) -> URL? {
+        Bundle.main.resourceURL?.appending(path: "Drivers/MultiEQDriver-\(count).driver")
+            .nilIfMissing
     }
     private var bundledScriptURL: URL? {
         Bundle.main.url(forResource: "install-driver", withExtension: "sh")
     }
-    var canInstall: Bool { bundledDriverURL != nil && bundledScriptURL != nil }
+    var canInstall: Bool { bundledDriverURL(count: 1) != nil && bundledScriptURL != nil }
 
     func refresh(devices: [AudioDeviceInfo]) {
         let plist = Self.installedURL.appending(path: "Contents/Info.plist")
@@ -55,11 +57,11 @@ final class DriverManager {
     }
 
     func install() async {
-        guard let driver = bundledDriverURL, let script = bundledScriptURL else {
+        let count = min(max(requestedCount, Self.countRange.lowerBound), Self.countRange.upperBound)
+        guard let driver = bundledDriverURL(count: count), let script = bundledScriptURL else {
             lastResult = "アプリにドライバが同梱されていません（scripts/build-app.sh でビルドした .app から実行してください）"
             return
         }
-        let count = min(max(requestedCount, Self.countRange.lowerBound), Self.countRange.upperBound)
         await runPrivileged(
             command: "\(shellQuote(script.path)) --count \(count) --driver \(shellQuote(driver.path))",
             success: "仮想デバイスを \(count) 個インストールしました"
@@ -112,4 +114,9 @@ final class DriverManager {
     private func shellQuote(_ s: String) -> String {
         "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
+}
+
+private extension URL {
+    /// ファイルが存在しなければ nil
+    var nilIfMissing: URL? { FileManager.default.fileExists(atPath: path) ? self : nil }
 }

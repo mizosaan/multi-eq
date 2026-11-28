@@ -96,7 +96,8 @@ resolve_identity() {
 }
 IDENTITY="$(resolve_identity)"
 echo "==> 署名しています (identity: $IDENTITY)"
-codesign --force --options runtime --timestamp=none --sign "$IDENTITY" "$BUNDLE"
+# 公証（notarization）には Apple のタイムスタンプ付き署名が必要。配布ビルドでは SIGN_TIMESTAMP=--timestamp を渡す
+codesign --force --options runtime "${SIGN_TIMESTAMP:---timestamp=none}" --sign "$IDENTITY" "$BUNDLE"
 
 echo "==> 完成: $BUNDLE"
 lipo -info "$BUNDLE/Contents/MacOS/MultiEQDriver"

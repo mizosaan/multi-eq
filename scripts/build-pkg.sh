@@ -9,9 +9,9 @@
 #
 # 個数はドライバの Info.plist（MultiEQDeviceCount）で決まり、書き換えると署名が壊れる。
 # インストール時（root）に再署名すると Developer ID の鍵を使えずアドホック署名になってしまうため、
-# ここで個数ごとのドライバを作って Developer ID で署名し、そのままパッケージに入れる。
+# アプリに同梱した台数別の署名済みドライバ（build-app.sh が作る）を、そのままパッケージに入れる。
 #
-# 使い方: scripts/build-pkg.sh [--universal]
+# 使い方: scripts/build-pkg.sh [--universal] [--use-existing-app]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -21,10 +21,16 @@ COUNTS=(1 2 4 8 16)
 DEFAULT_COUNT=2
 
 # --- アプリとドライバのビルド（署名の証明書選びも build-app.sh と共通） ---
-scripts/build-app.sh "$@"
+# --use-existing-app: dist/MultiEQ.app をビルドし直さずに使う（release.sh が公証・ステープル済みのアプリを渡すため）
+USE_EXISTING=0
+BUILD_ARGS=()
+for arg in "$@"; do
+    if [[ "$arg" == "--use-existing-app" ]]; then USE_EXISTING=1; else BUILD_ARGS+=("$arg"); fi
+done
+[[ $USE_EXISTING == 1 ]] || scripts/build-app.sh ${BUILD_ARGS[@]+"${BUILD_ARGS[@]}"}
 APP="dist/MultiEQ.app"
-DRIVER="dist/MultiEQDriver.driver"
-[[ -d "$DRIVER" ]] || { echo "エラー: $DRIVER がありません（scripts/build-driver.sh を確認してください）" >&2; exit 1; }
+DRIVERS="$APP/Contents/Resources/Drivers"
+[[ -d "$DRIVERS" ]] || { echo "エラー: $DRIVERS がありません（ドライバの同梱に失敗しています）" >&2; exit 1; }
 
 if [[ -z "${SIGN_IDENTITY:-}" ]]; then
     SIGN_IDENTITY="$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application:[^"]*\)".*/\1/p' | head -1)"
@@ -83,10 +89,8 @@ for n in "${COUNTS[@]}"; do
     root="$WORK/driver-root-$n"
     dest="$root/Library/Audio/Plug-Ins/HAL/MultiEQDriver.driver"
     mkdir -p "$(dirname "$dest")"
-    ditto "$DRIVER" "$dest"
-    /usr/libexec/PlistBuddy -c "Set :MultiEQDeviceCount $n" "$dest/Contents/Info.plist" 2>/dev/null \
-        || /usr/libexec/PlistBuddy -c "Add :MultiEQDeviceCount integer $n" "$dest/Contents/Info.plist"
-    codesign --force --options runtime --timestamp=none --sign "$SIGN_IDENTITY" "$dest"
+    # アプリに同梱した台数別ドライバ（署名・公証済み）をそのまま使う。再署名しない
+    ditto "$DRIVERS/MultiEQDriver-$n.driver" "$dest"
     codesign --verify --strict "$dest"
     pkgbuild --root "$root" --install-location / --scripts "$WORK/driver-scripts" \
         --identifier "ws.kazu.multieq.driver.count$n" --version "$VERSION" \
