@@ -101,12 +101,17 @@ final class DriverManager {
             return (process.terminationStatus, output)
         }.value
 
+        // スクリプトの出力は成否にかかわらずログファイルに残す（インストール失敗の原因調査に使う）
+        let output = result.1.trimmingCharacters(in: .whitespacesAndNewlines)
         if result.0 == 0 {
             lastResult = success
-        } else if result.1.contains("-128") {
+            FileLogger.shared.info("仮想デバイス: \(success)\n\(output)")
+        } else if output.contains("-128") {
             lastResult = "キャンセルしました"
+            FileLogger.shared.info("仮想デバイス: 管理者認証がキャンセルされました")
         } else {
-            lastResult = "失敗しました: \(result.1.trimmingCharacters(in: .whitespacesAndNewlines))"
+            lastResult = "失敗しました: \(output)"
+            FileLogger.shared.error("仮想デバイスのインストール／削除に失敗しました（終了コード \(result.0)）\n\(output)")
         }
         // coreaudiod の再起動後、デバイスが現れるまで少し時間がかかる。一覧の更新は AudioDeviceWatcher が行う
     }

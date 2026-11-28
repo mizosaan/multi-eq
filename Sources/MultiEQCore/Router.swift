@@ -14,7 +14,8 @@ import Foundation
 /// router.stop()
 /// ```
 public final class Router: @unchecked Sendable {
-    public typealias Logger = @Sendable (String) -> Void
+    /// ログの出力先。重要度とメッセージを受け取る（呼ばれるのは Router の制御キュー上）
+    public typealias Logger = @Sendable (LogLevel, String) -> Void
 
     private let queue = DispatchQueue(label: "ws.kazu.multieq.router", qos: .userInitiated)
     private let log: Logger
@@ -43,7 +44,7 @@ public final class Router: @unchecked Sendable {
     /// そうでなければ出力ごとに「パラメータ更新」か「その出力だけ作り直し」を選ぶ。
     public func apply(_ newConfig: AppConfig) {
         queue.async { [self] in
-            do { try applyLocked(newConfig) } catch { log("設定の反映に失敗しました: \(error)") }
+            do { try applyLocked(newConfig) } catch { log(.error, "設定の反映に失敗しました: \(error)") }
         }
     }
 
@@ -73,7 +74,7 @@ public final class Router: @unchecked Sendable {
         let capture = try InputCapture(deviceID: inputDevice, channels: config.channels)
         self.capture = capture
         self.config = config
-        log("入力: \(describeSource(config.source)) — \(Int(capture.sampleRate)) Hz / \(capture.channels) ch")
+        log(.info, "入力: \(describeSource(config.source)) — \(Int(capture.sampleRate)) Hz / \(capture.channels) ch")
 
         let devices = try AudioDevices.all()
         pipelines = config.outputs.map { makePipeline($0, devices: devices, config: config) }
@@ -90,7 +91,7 @@ public final class Router: @unchecked Sendable {
         // 入力側に関わる変更は全体の作り直しが必要
         if newConfig.source != current.source || newConfig.channels != current.channels
             || newConfig.latencyMs != current.latencyMs {
-            log("入力設定が変わったため全体を再起動します")
+            log(.info, "入力設定が変わったため全体を再起動します")
             return try startLocked(newConfig)
         }
 
@@ -114,7 +115,7 @@ public final class Router: @unchecked Sendable {
         pipelines = next
         config = newConfig
         capture?.setSinks(pipelines.compactMap { $0?.buffer })
-        log("設定を反映しました（出力 \(pipelines.compactMap { $0 }.count) 系統）")
+        log(.info, "設定を反映しました（出力 \(pipelines.compactMap { $0 }.count) 系統）")
     }
 
     private func stopLocked() {
@@ -166,10 +167,10 @@ public final class Router: @unchecked Sendable {
                 router.queue.async { router.handleConfigurationChange(p) }
             }
             try pipeline.start()
-            log("出力: \(output.displayName) → \(device.name)（\(Int(device.nominalSampleRate)) Hz）")
+            log(.info, "出力: \(output.displayName) → \(device.name)（\(Int(device.nominalSampleRate)) Hz）")
             return pipeline
         } catch {
-            log("出力 \(output.displayName) を開始できませんでした: \(error)")
+            log(.error, "出力 \(output.displayName) を開始できませんでした: \(error)")
             return nil
         }
     }
@@ -177,11 +178,11 @@ public final class Router: @unchecked Sendable {
     /// 出力デバイスの構成変化（抜き差し、サンプルレート変更など）。少し待ってから再起動を試みる。
     private func handleConfigurationChange(_ pipeline: OutputPipeline) {
         guard pipelines.contains(where: { $0 === pipeline }) else { return }
-        log("出力 \(pipeline.config.displayName) の構成が変わりました。再起動します")
+        log(.warning, "出力 \(pipeline.config.displayName) の構成が変わりました。再起動します")
         do {
             try pipeline.restart()
         } catch {
-            log("出力 \(pipeline.config.displayName) の再起動に失敗しました: \(error)（設定ファイルを保存し直すと再試行します）")
+            log(.error, "出力 \(pipeline.config.displayName) の再起動に失敗しました: \(error)（設定ファイルを保存し直すと再試行します）")
         }
     }
 

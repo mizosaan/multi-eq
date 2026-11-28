@@ -128,7 +128,11 @@ func formatStatus(_ s: RouterStatus) -> String {
 }
 
 func run(configAt url: URL, quiet: Bool) throws -> Never {
-    let router = Router(log: { logError($0) })
+    // 標準エラーに加えてログファイル（~/Library/Logs/MultiEQ/MultiEQ.log）にも残す
+    let router = Router(log: { level, message in
+        logError(message)
+        FileLogger.shared.log(level, message)
+    })
     try router.start(checkConfig(at: url))
     logError("起動しました。設定ファイル \(url.path) を保存すると自動で反映します。Ctrl-C で終了します。")
 

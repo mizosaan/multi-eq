@@ -62,6 +62,15 @@ cp "$BIN_DIR/MultiEQApp" "$APP/Contents/MacOS/MultiEQ"
 # アプリ本体の "MultiEQ" を上書きしてしまう。別名の multieq-cli にする。
 cp "$BIN_DIR/multieq" "$APP/Contents/MacOS/multieq-cli"
 cp Resources/App/Info.plist "$APP/Contents/Info.plist"
+# 「問題を報告…」の宛先。環境変数 SUPPORT_EMAIL、なければ Resources/App/support-email.txt（1 行）から読む。
+# どちらもなければ空にし、アプリは報告用の zip を Finder で示すだけになる
+# （ファイルがないときに [[ -f ]] の偽が set -e でスクリプトを止めないよう、if で分岐する）
+if [[ -z "${SUPPORT_EMAIL:-}" && -f Resources/App/support-email.txt ]]; then
+    SUPPORT_EMAIL="$(head -1 Resources/App/support-email.txt | tr -d '[:space:]')"
+fi
+SUPPORT_EMAIL="${SUPPORT_EMAIL:-}"
+/usr/libexec/PlistBuddy -c "Add :MultiEQSupportEmail string ${SUPPORT_EMAIL}" "$APP/Contents/Info.plist"
+echo "==> 報告の宛先: ${SUPPORT_EMAIL:-（未設定）}"
 
 echo "==> アイコンの生成"
 ICON_TMP="$(mktemp -d)"

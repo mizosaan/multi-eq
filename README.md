@@ -42,6 +42,17 @@ scripts/build-app.sh --dmg         # ドラッグ＆ドロップ用の DMG
 
 設定は `~/.config/multieq/config.json` に保存され、CLI と共用します。USB や Bluetooth の機器を抜き差ししたときは自動で検出し、外れた出力を再接続します。
 
+## ログと不具合報告
+
+- エラー・警告（音の途切れなど）・主な出来事は、`~/Library/Logs/MultiEQ/MultiEQ.log` に自動で記録されます。1 MB ごとに切り替わり、3 世代まで残ります。同じ内容は統合ログにも出るので、`log stream --predicate 'subsystem == "ws.kazu.multieq"'` で実時間に追えます。
+- アプリの「問題を報告…」を押すと、次のものを `MultiEQ-report-<日時>.zip` にまとめてデスクトップに保存します。
+  - ログ
+  - 設定ファイル
+  - 環境情報（アプリの版、OS、機種、オーディオデバイス一覧、仮想デバイスと各出力の状態）
+  - MultiEQ のクラッシュレポート（直近 30 日）
+- アプリが自動で送信することはありません。受け取った人に、この zip を送ってもらいます。
+- ビルド時に `SUPPORT_EMAIL`（または `Resources/App/support-email.txt`）を指定すると、その宛先・件名入りのメールの作成画面も開きます。
+
 ## CLI
 
 アプリには CLI も同梱しています（`/Applications/MultiEQ.app/Contents/MacOS/multieq-cli`）。

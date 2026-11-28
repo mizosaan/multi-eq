@@ -42,6 +42,8 @@ struct MenuPanelView: View {
                     AppDelegate.shared?.showEditor()
                 }
                 Spacer()
+                Button("問題を報告…") { Diagnostics.sendReport(model: model) }
+                    .help("ログと環境情報をまとめて開発者に送ります")
                 Button("終了") {
                     model.stop()
                     NSApp.terminate(nil)

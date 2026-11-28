@@ -156,6 +156,18 @@ struct GeneralSettingsView: View {
                     .buttonStyle(.link)
                 }
             }
+            Section {
+                LabeledContent("ログファイル") {
+                    Button("~/Library/Logs/MultiEQ を開く") { Diagnostics.revealLogs() }
+                        .buttonStyle(.link)
+                }
+                LabeledContent("問題が起きたとき") {
+                    Button("問題を報告…") { Diagnostics.sendReport(model: model) }
+                }
+                Text(reportNote).font(.caption).foregroundStyle(.secondary)
+            } header: {
+                Text("トラブルシューティング")
+            }
             Section("ログ") {
                 ScrollView {
                     Text(model.log.lines.suffix(80).joined(separator: "\n"))
@@ -167,6 +179,16 @@ struct GeneralSettingsView: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+private extension GeneralSettingsView {
+    var reportNote: String {
+        let destination = Diagnostics.supportEmail.map { "\($0) 宛てのメールの作成画面を開きます" }
+            ?? "Finder で示します（そのファイルを MultiEQ をくれた人に送ってください）"
+        return "エラーは自動でログファイルに記録されます。「問題を報告…」を押すと、ログ・設定・環境情報（OS、機種、"
+            + "オーディオデバイス名）を 1 つの zip にまとめてデスクトップに保存し、\(destination)。"
+            + "送る前に zip の中身を確認できます。アプリが自動で送信することはありません。"
     }
 }
 
