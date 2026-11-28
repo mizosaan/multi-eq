@@ -44,11 +44,11 @@ notarize() {
     id="$(echo "$result" | /usr/bin/python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
     status="$(echo "$result" | /usr/bin/python3 -c 'import json,sys; print(json.load(sys.stdin)["status"])')"
     if [[ "$status" != "Accepted" ]]; then
-        echo "公証に失敗しました（status: $status, id: $id）。Apple のログ:" >&2
+        echo "公証に失敗しました（status: ${status}, id: ${id}）。Apple のログ:" >&2
         xcrun notarytool log "$id" --keychain-profile "$NOTARY_PROFILE" >&2 || true
         exit 1
     fi
-    echo "    合格（id: $id）"
+    echo "    合格（id: ${id}）"
 }
 
 # --- 1. アプリ（arm64 + x86_64）をビルドして署名 ---
