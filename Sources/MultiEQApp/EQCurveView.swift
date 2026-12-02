@@ -8,6 +8,8 @@ import SwiftUI
 /// まずは表示に徹し、編集は下の行のスライダーで行う（ドラッグ編集は今後の課題）。
 struct EQCurveView: View {
     let bands: [EQBandConfig]
+    /// 点を打たずに合成カーブにだけ加える応答（ローカット・ハイカット）。周波数 → dB
+    var extraDB: (Double) -> Double = { _ in 0 }
     let globalGainDB: Double
     @Binding var selected: Int?
 
@@ -25,7 +27,9 @@ struct EQCurveView: View {
                 let path = curve(freqs, size) { EQResponse.magnitudeDB(of: bands[selected], at: $0) }
                 context.stroke(path, with: .color(Self.color(for: selected).opacity(0.8)), lineWidth: 1.5)
             }
-            let total = curve(freqs, size) { EQResponse.totalDB(bands: bands, globalGainDB: globalGainDB, at: $0) }
+            let total = curve(freqs, size) {
+                EQResponse.totalDB(bands: bands, globalGainDB: globalGainDB, at: $0) + extraDB($0)
+            }
             context.stroke(total, with: .color(.primary), lineWidth: 2)
 
             // 各バンドの中心周波数に点を打つ（ゲインを持つ種類はゲインの位置、それ以外は 0 dB 上）

@@ -28,7 +28,8 @@ struct OutputDetailView: View {
             }
 
             Section {
-                EQCurveView(bands: output.eq, globalGainDB: output.gainDB, selected: $selectedBand)
+                EQCurveView(bands: output.eq, extraDB: { [output] f in output.cutResponseDB(at: f) }, globalGainDB: output.gainDB,
+                            selected: $selectedBand)
                     .frame(height: 200)
                 ForEach(output.eq.indices, id: \.self) { index in
                     EQBandRow(band: $output.eq[index], index: index, isSelected: selectedBand == index) {
@@ -52,6 +53,18 @@ struct OutputDetailView: View {
                     } label: { Label("バンドを追加", systemImage: "plus") }
                     .disabled(output.eq.count >= 32)
                 }
+            }
+
+            Section {
+                CutFilterRow(title: "ローカット", help: "この周波数より下を落とします（例: 80 Hz 以下をカット）",
+                             cut: $output.lowCut, defaultFrequency: 80)
+                CutFilterRow(title: "ハイカット", help: "この周波数より上を落とします",
+                             cut: $output.highCut, defaultFrequency: 16_000)
+            } header: {
+                Text("ローカット / ハイカット")
+            } footer: {
+                Text("傾きを大きくするほど急峻に切れます。48 dB/oct なら、カット周波数の 1 オクターブ下（80 Hz なら 40 Hz）で約 -48 dB、2 オクターブ下（20 Hz）で約 -96 dB です。")
+                    .font(.caption).foregroundStyle(.secondary)
             }
 
             Section {
@@ -190,6 +203,49 @@ extension EQFilterKind {
         switch self {
         case .parametric, .lowShelf, .highShelf, .resonantLowShelf, .resonantHighShelf: true
         default: false
+        }
+    }
+}
+
+/// ローカット／ハイカット 1 つぶんの行（オン／オフ・周波数・傾き）
+struct CutFilterRow: View {
+    let title: String
+    let help: String
+    @Binding var cut: CutFilterConfig?
+    let defaultFrequency: Double
+
+    /// 未設定（nil）のときも、オンにした瞬間に既定値で使い始められるようにする
+    private var value: CutFilterConfig {
+        cut ?? CutFilterConfig(enabled: false, frequency: defaultFrequency, slope: 24)
+    }
+
+    private func update(_ change: (inout CutFilterConfig) -> Void) {
+        var v = value
+        change(&v)
+        cut = v
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle(isOn: Binding(get: { value.enabled }, set: { on in update { $0.enabled = on } })) {
+                Text(title)
+            }
+            .help(help)
+            HStack {
+                // 周波数は対数スケールで操作する（低域を細かく合わせられるように）
+                Slider(value: Binding(get: { log10(value.frequency) },
+                                      set: { v in update { $0.frequency = pow(10, v).rounded() } }),
+                       in: log10(20)...log10(20_000))
+                Text(value.frequency >= 1000 ? String(format: "%.1f kHz", value.frequency / 1000)
+                                             : String(format: "%.0f Hz", value.frequency))
+                    .monospacedDigit().frame(width: 72, alignment: .trailing)
+                Picker("", selection: Binding(get: { value.slope }, set: { s in update { $0.slope = s } })) {
+                    ForEach(CutFilterConfig.slopes, id: \.self) { Text("\($0) dB/oct").tag($0) }
+                }
+                .labelsHidden()
+                .frame(width: 110)
+            }
+            .disabled(!value.enabled)
         }
     }
 }

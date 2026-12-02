@@ -66,6 +66,8 @@ final class OutputPipeline: @unchecked Sendable {
             let frames = Int(frameCount)
             playout.read(into: audioBufferList, frames: frames)
             state.channelMode.apply(to: audioBufferList, frames: frames)
+            // ローカット・ハイカット（倍精度の Butterworth）。EQ・エフェクトより前に掛けて、不要な帯域を先に落とす
+            state.cutFilter.process(audioBufferList, frames: frames)
             return noErr
         }
 
@@ -156,6 +158,8 @@ final class OutputPipeline: @unchecked Sendable {
         }
         engine.mainMixerNode.outputVolume = config.mute ? 0 : 1
         renderState.channelMode = config.channelMode
+        renderState.cutFilter.configure(lowCut: config.lowCut, highCut: config.highCut,
+                                        sampleRate: inputFormat.sampleRate)
 
         let rate = inputFormat.sampleRate
         let target = baseLatencyFrames + Self.delayFrames(config.delayMs, rate: rate)
@@ -206,6 +210,9 @@ final class OutputPipeline: @unchecked Sendable {
 
 /// レンダリングスレッドから読む出力ごとの状態。制御スレッドが書き、RT スレッドが読む。
 final class RenderState: @unchecked Sendable {
+    /// ローカット・ハイカットの処理器（係数の受け渡しは内部で RT 安全に行う）
+    let cutFilter = CutFilterProcessor()
+
     private let modeIndex: Atomic<Int>
 
     init(mode: ChannelMode) {

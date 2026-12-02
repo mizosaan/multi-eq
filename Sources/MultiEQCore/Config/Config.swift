@@ -144,11 +144,16 @@ public struct OutputConfig: Codable, Equatable, Sendable {
     public var channelMode: ChannelMode
     public var eq: [EQBandConfig]
     public var effects: [EffectConfig]
+    /// ローカット（この周波数より下を強く落とす）。nil なら使わない
+    public var lowCut: CutFilterConfig?
+    /// ハイカット（この周波数より上を強く落とす）。nil なら使わない
+    public var highCut: CutFilterConfig?
 
     public init(
         name: String? = nil, device: String, enabled: Bool = true, mute: Bool = false,
         gainDB: Double = 0, delayMs: Double = 0, channelMode: ChannelMode = .stereo,
-        eq: [EQBandConfig] = [], effects: [EffectConfig] = []
+        eq: [EQBandConfig] = [], effects: [EffectConfig] = [],
+        lowCut: CutFilterConfig? = nil, highCut: CutFilterConfig? = nil
     ) {
         self.name = name
         self.device = device
@@ -159,11 +164,13 @@ public struct OutputConfig: Codable, Equatable, Sendable {
         self.channelMode = channelMode
         self.eq = eq
         self.effects = effects
+        self.lowCut = lowCut
+        self.highCut = highCut
     }
 
     public var displayName: String { name ?? device }
 
-    enum CodingKeys: String, CodingKey { case name, device, enabled, mute, gainDB, delayMs, channelMode, eq, effects }
+    enum CodingKeys: String, CodingKey { case name, device, enabled, mute, gainDB, delayMs, channelMode, eq, effects, lowCut, highCut }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -176,6 +183,8 @@ public struct OutputConfig: Codable, Equatable, Sendable {
         channelMode = try c.decodeIfPresent(ChannelMode.self, forKey: .channelMode) ?? .stereo
         eq = try c.decodeIfPresent([EQBandConfig].self, forKey: .eq) ?? []
         effects = try c.decodeIfPresent([EffectConfig].self, forKey: .effects) ?? []
+        lowCut = try c.decodeIfPresent(CutFilterConfig.self, forKey: .lowCut)
+        highCut = try c.decodeIfPresent(CutFilterConfig.self, forKey: .highCut)
     }
 
     func validate() -> [String] {
@@ -187,6 +196,12 @@ public struct OutputConfig: Codable, Equatable, Sendable {
         if eq.count > 32 { errors.append("eq のバンドは 32 個までです") }
         for (i, b) in eq.enumerated() { errors += b.validate().map { "eq[\(i)]: \($0)" } }
         for (i, e) in effects.enumerated() { errors += e.validate().map { "effects[\(i)]: \($0)" } }
+        errors += lowCut?.validate(name: "lowCut") ?? []
+        errors += highCut?.validate(name: "highCut") ?? []
+        // ローカットがハイカットより上だと、全帯域が消えて無音になる
+        if let low = lowCut, let high = highCut, low.enabled, high.enabled, low.frequency >= high.frequency {
+            errors.append("lowCut の周波数（\(Int(low.frequency)) Hz）は highCut（\(Int(high.frequency)) Hz）より低くしてください")
+        }
         return errors
     }
 

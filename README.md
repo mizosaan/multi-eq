@@ -118,6 +118,8 @@ sudo scripts/install-driver.sh --uninstall
 | `outputs[].gainDB` | 0 | -96〜24 |
 | `outputs[].delayMs` | 0 | 0〜2000。スピーカーごとの到達時間を揃えるときに使います |
 | `outputs[].channelMode` | stereo | `stereo` / `mono` / `swap` / `left` / `right` |
+| `outputs[].lowCut` | なし | ローカット（指定周波数より下を急峻に落とす）。`{"frequency": 80, "slope": 48}`。`slope` は 12／24／36／48 dB/oct |
+| `outputs[].highCut` | なし | ハイカット（指定周波数より上を急峻に落とす）。書式は `lowCut` と同じ |
 | `outputs[].eq[]` | [] | `type`, `frequency`, `gainDB`, `q`（または `bandwidth` をオクターブ単位で）, `bypass` |
 | `outputs[].effects[]` | [] | 下表を参照 |
 
@@ -131,6 +133,12 @@ EQ の `type` には、`parametric`、`lowShelf`、`highShelf`、`lowPass`、`hi
 | `audioUnit` | `componentType` / `componentSubType` / `componentManufacturer`（4 文字コード）、`parameters`（アドレス → 値） |
 
 インストール済みの Audio Unit は `auval -a` で一覧できます。例として、Apple のコンプレッサは `aufx dcmp appl` です。
+
+### ローカット／ハイカット
+
+「80 Hz 以下を完全に切る」のような用途に使います。指定した傾きに応じて Butterworth 型（12 dB/oct なら 2 次、48 dB/oct なら 8 次）のフィルターを、倍精度で計算します。カット周波数での減衰はどの傾きでも −3 dB です。48 dB/oct のローカットを 80 Hz に設定した場合、40 Hz で約 −48 dB、20 Hz で約 −96 dB になります。
+
+AVAudioUnitEQ のハイパスを重ねる方法も試しましたが、実測で −50 dB 前後に頭打ちになったため、カットフィルターは自前で実装しています。
 
 ## 仕組み
 
